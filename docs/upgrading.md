@@ -54,6 +54,10 @@ one keyed by `<repository>@<ref>`.
   `google-github-actions/auth` with a permission error on `iam.serviceAccounts.getAccessToken`.
 - `image_build_refs = []` keeps the old repository-wide binding and its state addresses.
 
+The same release adds `compute.images.deprecate` to the image builder's role, which the image
+workflow's new smoke test uses to roll back an image that fails it. Apply before running the new
+workflow; until then a failed smoke test still fails the job but cannot deprecate the image.
+
 ## Upgrading to v0.2.2: custom roles
 
 v0.2.2 replaces the predefined admin roles of the scaler (`compute.instanceAdmin.v1`) and the image

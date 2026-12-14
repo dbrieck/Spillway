@@ -19,6 +19,11 @@ Releases are tagged `vMAJOR.MINOR.PATCH`. Pin the commit SHA, not the tag ([upgr
   `build-image.yml` takes the checksum from the release (the asset's digest, or the `BEGIN SHA
   linux-x64` marker in the release notes) and fails if it finds none; a manual `packer build` passes
   `-var runner_sha256=...` or gets a warning.
+- Image: `build-image.yml` smoke-tests each new image (input `smoke_test`, default true). It boots one
+  VM with `runner-smoke-test=TRUE`; `image/startup.sh` then checks that the runner user can run
+  actions/runner, logs `ci-runner: smoke ok` or `smoke failed`, and powers off. On failure the workflow
+  deprecates the new image, so the family resolves to the previous one, and fails. The image builder's
+  role gains `compute.images.deprecate`.
 
 ## v0.2.2 (2026-11-23)
 

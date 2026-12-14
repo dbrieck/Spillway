@@ -151,6 +151,11 @@ any env you changed by hand, which is what step 4 relies on.
   The reusable workflow keeps the newest few images (`keep_images`).
 - **Bump the toolchain hook with the project.** When the repository moves to a new SDK or tool version,
   change the hook in the same pull request and rebuild the image after merging.
+- **Every build is smoke-tested.** The workflow boots one VM from the new image in smoke-test mode, which
+  checks that the runner user can run actions/runner and powers off. If that fails, the workflow
+  deprecates the new image and fails, so runners go back to the previous image. Runner VMs launched in
+  the few minutes before the verdict already boot the new image. Its log shows the `ci-runner:` lines
+  the VM wrote. Turn it off with `smoke_test: false`.
 - **Roll back a bad image** by deprecating it; the image family then resolves to the previous one:
   `gcloud compute images deprecate <image> --project my-ci-project --state DEPRECATED`.
   Runners already running are unaffected.

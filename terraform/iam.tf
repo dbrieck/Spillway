@@ -120,7 +120,8 @@ resource "google_project_iam_custom_role" "image_builder" {
     "compute.disks.useReadOnly", # image from the build VM's disk
     "compute.globalOperations.get",
     "compute.images.create",
-    "compute.images.delete", # Packer's cleanup and pruning old images in the family
+    "compute.images.delete",    # Packer's cleanup and pruning old images in the family
+    "compute.images.deprecate", # build-image.yml rolls back an image that fails its smoke test
     "compute.images.get",
     "compute.images.getFromFamily",
     "compute.images.list",
@@ -129,7 +130,7 @@ resource "google_project_iam_custom_role" "image_builder" {
     "compute.instances.create",
     "compute.instances.delete",
     "compute.instances.get",
-    "compute.instances.getSerialPortOutput",
+    "compute.instances.getSerialPortOutput", # Packer, and the smoke test's power-off check
     "compute.instances.list",
     "compute.instances.osAdminLogin", # OS Login with sudo on the build VM
     "compute.instances.osLogin",
