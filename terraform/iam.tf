@@ -183,7 +183,7 @@ resource "google_iam_workload_identity_pool_provider" "github" {
 # Who may impersonate the image builder. Its images are what every runner VM boots, so a workflow that
 # can build one can put code on every later job. By default only image_build_refs (the default branch)
 # qualify: a pushed feature branch, or a pull request from the same repository (ref refs/pull/N/merge),
-# cannot. An empty image_build_refs allows any ref, as releases before v0.2.2 did.
+# cannot. An empty image_build_refs allows any ref, as releases before v0.3.0 did.
 locals {
   image_builder_principals = length(var.image_build_refs) == 0 ? {
     for r in var.github_repositories : r => "attribute.repository/${r}"

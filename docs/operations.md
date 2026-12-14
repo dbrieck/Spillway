@@ -8,7 +8,7 @@ The names below are fixed by the Terraform module: the Cloud Run service `ci-sca
 queue `ci-reconcile`, the Cloud Scheduler job `ci-scaler-janitor` and the network `ci-runners`. Every VM
 the scaler launches carries the label `ci-runner=<pool_name>`, and every runner it registers is named
 `<runner_name_prefix><jobId>-t<registered>-<suffix>`, where `<registered>` is the registration time in
-base-36 Unix seconds. Names from releases before v0.2.2 have no `t<registered>` part.
+base-36 Unix seconds. Names from releases before v0.3.0 have no `t<registered>` part.
 
 ## Is it working?
 

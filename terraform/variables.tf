@@ -48,7 +48,7 @@ variable "github_repositories" {
 }
 
 variable "image_build_refs" {
-  description = "Git refs whose workflows may build the runner image (impersonate the image builder through workload identity federation), e.g. [\"refs/heads/main\"]. Every runner VM boots the newest image, so a branch that can build one can run code in every later job. Empty allows any ref of github_repositories, including pushed feature branches, as releases before v0.2.2 did."
+  description = "Git refs whose workflows may build the runner image (impersonate the image builder through workload identity federation), e.g. [\"refs/heads/main\"]. Every runner VM boots the newest image, so a branch that can build one can run code in every later job. Empty allows any ref of github_repositories, including pushed feature branches, as releases before v0.3.0 did."
   type        = list(string)
   default     = ["refs/heads/main"]
 

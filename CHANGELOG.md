@@ -8,13 +8,18 @@ Releases are tagged `vMAJOR.MINOR.PATCH`. Pin the commit SHA, not the tag ([upgr
   through workload identity federation. Before, any ref of an allowed repository could, so a pushed
   feature branch could publish the image every later runner boots. `[]` keeps the old behaviour. The
   module also gains offline `terraform test` coverage (mocked provider) run in CI. See
-  [upgrading](docs/upgrading.md#upgrading-to-v022-image-builds-from-the-default-branch-only).
+  [upgrading](docs/upgrading.md#upgrading-to-v030-image-builds-from-the-default-branch-only).
 - Scaler: the janitor no longer deletes the runner registration of a launch that is still inserting
   its VM. The scaler registers the JIT runner before it creates the VM, and a launch that walks
   stocked-out zones can take minutes; a janitor pass in between saw an offline runner with no VM and
   removed it, so the VM booted with a dead JIT config, idled out, and the job waited out the 10-minute
   boot grace for a relaunch. Runner and VM names now carry the registration time
   (`<prefix><jobId>-t<base36 seconds>-<suffix>`), and a registration with no VM is kept for 16 minutes.
+
+## v0.2.2 (2026-11-23)
+
+Commit `16c8f5115525f899c3087923efc1040306afebb2`.
+
 - CIS GCP 1.5: the scaler and the image builder get custom roles (`spillwayScaler`,
   `spillwayImageBuilder`) instead of `compute.instanceAdmin.v1`, `compute.storageAdmin` and
   `compute.osAdminLogin`. Security Health Analytics reports ADMIN_SERVICE_ACCOUNT for any service

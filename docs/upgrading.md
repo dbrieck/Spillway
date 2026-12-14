@@ -41,6 +41,19 @@ Bump all three pins in one pull request in your infrastructure repository, then:
 5. If the release changed anything under `image/`, run your image workflow once instead of waiting for
    the next scheduled build.
 
+## Upgrading to v0.3.0: image builds from the default branch only
+
+Before v0.3.0, a workflow on any ref of a repository in `github_repositories` could impersonate the
+image builder, including a feature branch someone pushed. v0.3.0 binds it to `image_build_refs`, by
+default `["refs/heads/main"]`, and adds an `attribute.repository_ref` mapping to the workload identity
+provider. The plan updates the provider in place and replaces each `image_builder_wif` binding with
+one keyed by `<repository>@<ref>`.
+
+- If your default branch is not `main`, or you build images from a tag, set `image_build_refs` first.
+- Scheduled runs use the default branch. A `workflow_dispatch` from another branch now fails at
+  `google-github-actions/auth` with a permission error on `iam.serviceAccounts.getAccessToken`.
+- `image_build_refs = []` keeps the old repository-wide binding and its state addresses.
+
 ## Upgrading to v0.2.2: custom roles
 
 v0.2.2 replaces the predefined admin roles of the scaler (`compute.instanceAdmin.v1`) and the image
@@ -68,19 +81,6 @@ and import it.
 The project may already have a Cloud DNS server policy on the runner network (one per network). If
 so, `terraform import 'module.spillway.google_dns_policy.ci[0]' projects/my-ci-project/policies/<name>`
 before applying, or set `enable_dns_logging = false`.
-
-## Upgrading to v0.2.2: image builds from the default branch only
-
-Before v0.2.2, a workflow on any ref of a repository in `github_repositories` could impersonate the
-image builder, including a feature branch someone pushed. v0.2.2 binds it to `image_build_refs`, by
-default `["refs/heads/main"]`, and adds an `attribute.repository_ref` mapping to the workload identity
-provider. The plan updates the provider in place and replaces each `image_builder_wif` binding with
-one keyed by `<repository>@<ref>`.
-
-- If your default branch is not `main`, or you build images from a tag, set `image_build_refs` first.
-- Scheduled runs use the default branch. A `workflow_dispatch` from another branch now fails at
-  `google-github-actions/auth` with a permission error on `iam.serviceAccounts.getAccessToken`.
-- `image_build_refs = []` keeps the old repository-wide binding and its state addresses.
 
 ## Rolling back
 
