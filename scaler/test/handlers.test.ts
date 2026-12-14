@@ -71,14 +71,14 @@ describe("handleReconcile", () => {
     github.jobs.set(101, job());
     const r = await handleReconcile(deps, body);
     expect(r.status).toBe(201);
-    expect(github.jitCalls).toEqual([{ name: "spillway-101-abc123", labels: ["self-hosted", "Linux", "X64", "gcp"] }]);
+    expect(github.jitCalls).toEqual([{ name: "spillway-101-ttlx5c0-abc123", labels: ["self-hosted", "Linux", "X64", "gcp"] }]);
     expect(compute.created).toHaveLength(1);
     expect(compute.created[0]).toMatchObject({
-      name: "spillway-101-abc123",
+      name: "spillway-101-ttlx5c0-abc123",
       zone: "us-central1-a",
       provisioning: "SPOT",
       labels: { "ci-runner": "spillway", "ci-job": "101", "ci-provisioning": "spot" },
-      metadata: { "runner-jitconfig": "jit-spillway-101-abc123", "runner-idle-timeout-seconds": "900" },
+      metadata: { "runner-jitconfig": "jit-spillway-101-ttlx5c0-abc123", "runner-idle-timeout-seconds": "900" },
       maxRunSeconds: 14400,
     });
   });
@@ -334,6 +334,22 @@ describe("handleJanitor", () => {
     expect(compute.deleted).toEqual(["spillway-2-done"]);
     expect(github.deletedRunners).toEqual([2]);
     expect(tasks.tasks.map((t) => t.name)).toEqual([`job-101-sweep-${Math.floor(NOW.getTime() / 600_000)}`]);
+  });
+
+  it("leaves the registration of a launch that is still inserting its VM", async () => {
+    const { deps, github, compute } = makeDeps();
+    // Registered 20 s ago; its VM is not created yet (a stockout sweep is walking the zones).
+    const launching = `spillway-7-t${Math.floor(NOW.getTime() / 1000 - 20).toString(36)}-abc123`;
+    // Registered 20 min ago and never got a VM: the launch died, so the registration goes.
+    const abandoned = `spillway-8-t${Math.floor(NOW.getTime() / 1000 - 1200).toString(36)}-abc123`;
+    compute.vms = [];
+    github.runners = [
+      { id: 7, name: launching, status: "offline", busy: false, labels: [] },
+      { id: 8, name: abandoned, status: "offline", busy: false, labels: [] },
+    ];
+    const r = await handleJanitor(deps, BASE);
+    expect(r.body).toMatchObject({ runnersDeleted: 1, errors: [] });
+    expect(github.deletedRunners).toEqual([8]);
   });
 
   it("still cleans up but does not sweep when paused", async () => {

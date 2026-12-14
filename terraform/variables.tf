@@ -47,6 +47,17 @@ variable "github_repositories" {
   }
 }
 
+variable "image_build_refs" {
+  description = "Git refs whose workflows may build the runner image (impersonate the image builder through workload identity federation), e.g. [\"refs/heads/main\"]. Every runner VM boots the newest image, so a branch that can build one can run code in every later job. Empty allows any ref of github_repositories, including pushed feature branches, as releases before v0.3.0 did."
+  type        = list(string)
+  default     = ["refs/heads/main"]
+
+  validation {
+    condition     = alltrue([for r in var.image_build_refs : can(regex("^refs/(heads|tags)/.+$", r))])
+    error_message = "image_build_refs entries must be full refs such as refs/heads/main or refs/tags/v1."
+  }
+}
+
 variable "pool_name" {
   description = "Names this install: the ci-runner label on every runner VM. The scaler only manages (and cleans up) VMs carrying it."
   type        = string

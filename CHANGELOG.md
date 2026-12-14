@@ -4,6 +4,32 @@ Releases are tagged `vMAJOR.MINOR.PATCH`. Pin the commit SHA, not the tag ([upgr
 
 ## Unreleased
 
+- Security: only `image_build_refs` (default `["refs/heads/main"]`) may impersonate the image builder
+  through workload identity federation. Before, any ref of an allowed repository could, so a pushed
+  feature branch could publish the image every later runner boots. `[]` keeps the old behaviour. See
+  [upgrading](docs/upgrading.md#upgrading-to-v030-image-builds-from-the-default-branch-only).
+- Scaler: the janitor no longer deletes the runner registration of a launch that is still inserting
+  its VM. The scaler registers the JIT runner before it creates the VM, and a launch that walks
+  stocked-out zones can take minutes; a janitor pass in between saw an offline runner with no VM and
+  removed it, so the VM booted with a dead JIT config, idled out, and the job waited out the 10-minute
+  boot grace for a relaunch. Runner and VM names now carry the registration time
+  (`<prefix><jobId>-t<base36 seconds>-<suffix>`), and a registration with no VM is kept for 16 minutes.
+- Image: `base.sh` checks the actions/runner tarball against its SHA-256 before installing it.
+  `build-image.yml` takes the checksum from the release (the asset's digest, or the `BEGIN SHA
+  linux-x64` marker in the release notes) and fails if it finds none; a manual `packer build` passes
+  `-var runner_sha256=...` or gets a warning.
+- Image: `build-image.yml` smoke-tests each new image (input `smoke_test`, default true). It boots one
+  VM with `runner-smoke-test=TRUE`; `image/startup.sh` then checks that the runner user can run
+  actions/runner, logs `ci-runner: smoke ok` or `smoke failed`, and powers off. On failure the workflow
+  deprecates the new image, so the family resolves to the previous one, and fails. The image builder's
+  role gains `compute.images.deprecate`.
+- CI: `terraform test` (mocked provider) and actionlint run in the infra workflow.
+- Docs: what a job on a runner can reach, in the README's security section.
+
+## v0.2.2 (2026-11-23)
+
+Commit `16c8f5115525f899c3087923efc1040306afebb2`.
+
 - CIS GCP 1.5: the scaler and the image builder get custom roles (`spillwayScaler`,
   `spillwayImageBuilder`) instead of `compute.instanceAdmin.v1`, `compute.storageAdmin` and
   `compute.osAdminLogin`. Security Health Analytics reports ADMIN_SERVICE_ACCOUNT for any service

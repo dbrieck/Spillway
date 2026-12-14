@@ -109,25 +109,62 @@ export function selectVmsToDelete(vms: readonly RunnerVm[], now: Date, maxAgeSec
 }
 
 /**
+ * How long after its JIT registration a runner is protected from the janitor while no VM carries its
+ * name. launchRunner registers the runner BEFORE it inserts the VM, and a launch can take up to the
+ * Cloud Run request timeout (900 s, terraform/scaler.tf) when it sweeps stocked-out zones. A janitor
+ * pass in that window saw an offline runner with no VM and deleted the registration, so the VM booted
+ * with a dead JIT config, idled out, and its job waited out the boot grace before a relaunch.
+ */
+export const LAUNCH_GRACE_SECONDS = 960;
+
+export interface RunnerCleanupContext {
+  now: Date;
+  /** Every VM the janitor listed, live or not: a runner whose VM exists or existed is not mid-launch. */
+  listedVmNames: ReadonlySet<string>;
+}
+
+/**
  * GitHub runner registrations to remove: offline scaler-created runners whose VM is gone or dead. A
  * JIT runner shows "offline" from the moment it is registered until its VM boots, so a live VM
- * protects it. Runners without the pool's name prefix (e.g. a local pool) are never touched.
+ * protects it, and so does a registration younger than LAUNCH_GRACE_SECONDS whose VM was not listed
+ * (its launch may still be inserting it). Runners without the pool's name prefix (e.g. a local pool)
+ * are never touched.
  */
 export function selectRunnersToDelete(
   runners: readonly GitHubRunner[],
   vms: readonly RunnerVm[],
   namePrefix: string,
+  ctx?: RunnerCleanupContext,
 ): GitHubRunner[] {
   const liveNames = new Set(vms.filter(isLive).map((vm) => vm.name));
+  const launching = (name: string): boolean => {
+    if (!ctx || ctx.listedVmNames.has(name)) return false;
+    const registered = registeredAt(name, namePrefix);
+    return !!registered && (ctx.now.getTime() - registered.getTime()) / 1000 < LAUNCH_GRACE_SECONDS;
+  };
   return runners.filter(
-    (r) => r.status === "offline" && !r.busy && r.name.startsWith(namePrefix) && !liveNames.has(r.name),
+    (r) => r.status === "offline" && !r.busy && r.name.startsWith(namePrefix) && !liveNames.has(r.name) && !launching(r.name),
   );
 }
 
-/** GCE names: lowercase, start with a letter, [-a-z0-9], <= 63 chars. */
-export function vmName(namePrefix: string, jobId: number, suffix: string): string {
+/**
+ * GCE names: lowercase, start with a letter, [-a-z0-9], <= 63 chars. With `now`, the name records when
+ * the runner was registered (`<prefix><job>-t<base36 seconds>-<suffix>`, read back by registeredAt) so
+ * the janitor can tell a launch in progress from a leftover registration.
+ */
+export function vmName(namePrefix: string, jobId: number, suffix: string, now?: Date): string {
   const clean = suffix.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 6) || "x";
-  return `${namePrefix}${jobId}-${clean}`.slice(0, 63);
+  const stamp = now ? `t${Math.floor(now.getTime() / 1000).toString(36)}-` : "";
+  return `${namePrefix}${jobId}-${stamp}${clean}`.slice(0, 63);
+}
+
+/** When a runner named by vmName(..., now) was registered; undefined for names without a time (older releases). */
+export function registeredAt(name: string, namePrefix: string): Date | undefined {
+  if (!name.startsWith(namePrefix)) return undefined;
+  const m = /^\d+-t([0-9a-z]+)-[0-9a-z]+$/.exec(name.slice(namePrefix.length));
+  if (!m) return undefined;
+  const seconds = Number.parseInt(m[1]!, 36);
+  return Number.isFinite(seconds) ? new Date(seconds * 1000) : undefined;
 }
 
 /**

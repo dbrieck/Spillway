@@ -95,6 +95,12 @@ on:
         description: "Newest images to keep in the family; older ones are deleted."
         type: number
         default: 3
+      smoke_test:
+        description: >-
+          Boot one VM from the new image and wait for the runner service to start and power it off. If it
+          doesn't, the new image is deprecated, so the family goes back to the previous image, and the job fails.
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -129,14 +135,31 @@ jobs:
 
       - uses: hashicorp/setup-packer@ce93c3c08a6c2ff2275bf4b54ff0d9a75f6c9789 # v3.4.0
 
-      - name: Resolve actions/runner version
+      # The checksum comes from the release itself: the asset's digest, or failing that the
+      # <!-- BEGIN SHA linux-x64 --> marker actions/runner puts in every release body. base.sh refuses
+      # a download that doesn't match it.
+      - name: Resolve actions/runner version and checksum
         id: runner
         env:
           GH_TOKEN: ${{ github.token }}
           REQUESTED: ${{ inputs.runner_version }}
         run: |
           v="${REQUESTED:-$(gh api repos/actions/runner/releases/latest --jq .tag_name)}"
-          echo "version=${v#v}" >> "$GITHUB_OUTPUT"
+          v="${v#v}"
+          asset="actions-runner-linux-x64-${v}.tar.gz"
+          release="$(gh api "repos/actions/runner/releases/tags/v${v}")"
+          sha="$(jq -r --arg a "$asset" '.assets[] | select(.name == $a) | .digest // empty' <<<"$release")"
+          sha="${sha#sha256:}"
+          if [ -z "$sha" ]; then
+            sha="$(jq -r .body <<<"$release" | sed -n 's/.*<!-- BEGIN SHA linux-x64 -->\([0-9a-f]\{64\}\)<!-- END SHA linux-x64 -->.*/\1/p' | head -n1)"
+          fi
+          if ! [[ "$sha" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error::no SHA-256 for $asset in release v${v}"
+            exit 1
+          fi
+          echo "actions/runner ${v}: sha256 ${sha}"
+          echo "version=${v}" >> "$GITHUB_OUTPUT"
+          echo "sha256=${sha}" >> "$GITHUB_OUTPUT"
 
       - name: Prepare
         if: ${{ inputs.prepare_command != '' }}
@@ -156,9 +179,11 @@ jobs:
         run: bash .spillway/scripts/collect-action-archives.sh "$RUNNER_TEMP/spillway-extra/actions"
 
       - name: packer build
+        id: build
         env:
           SUBNETWORK: ${{ inputs.subnetwork }}
           RUNNER_VERSION: ${{ steps.runner.outputs.version }}
+          RUNNER_SHA256: ${{ steps.runner.outputs.sha256 }}
           POOL: ${{ inputs.pool_name }}
           TOOLCHAIN: ${{ inputs.toolchain_script }}
           WARM: ${{ inputs.warm_cache_script }}
@@ -185,6 +210,7 @@ jobs:
                 -var "image_family=$FAMILY" \
                 -var "pool_name=$POOL" \
                 -var "runner_version=$RUNNER_VERSION" \
+                -var "runner_sha256=$RUNNER_SHA256" \
                 -var "toolchain_script=$(abs "$TOOLCHAIN")" \
                 -var "warm_cache_script=$(abs "$WARM")" \
                 -var "upload_dir=$(abs "$UPLOAD")" \
@@ -196,7 +222,10 @@ jobs:
               rc=${PIPESTATUS[0]}
               set -e
               echo "::endgroup::"
-              [ "$rc" -eq 0 ] && exit 0
+              if [ "$rc" -eq 0 ]; then
+                { echo "zone=$zone"; echo "machine=$machine"; } >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
               if ! grep -qE 'does not have enough resources|ZONE_RESOURCE_POOL_EXHAUSTED' packer.log; then
                 echo "::error::packer build failed ($zone, $machine); not a stockout, so not retrying"
                 exit "$rc"
@@ -205,6 +234,52 @@ jobs:
             done
           done
           echo "::error::no capacity for the build VM in any zone"
+          exit 1
+
+      # VMs boot the newest image in the family as soon as it exists, so a broken image (a toolchain hook
+      # that removed something the runner needs, a bad base package) would fail every job until someone
+      # deprecated it. Boot one VM in smoke-test mode (image/startup.sh): the ci-runner service checks
+      # that the runner user can run actions/runner and logs the verdict to the serial console. The VM
+      # gets no service account and no external IP, and is deleted afterwards. Runner VMs launched
+      # during these few minutes already boot the new image.
+      - name: Smoke-test the new image
+        if: ${{ inputs.smoke_test }}
+        env:
+          SUBNETWORK: ${{ inputs.subnetwork }}
+          ZONE: ${{ steps.build.outputs.zone }}
+          MACHINE: ${{ steps.build.outputs.machine }}
+        run: |
+          image="$(gcloud compute images describe-from-family "$FAMILY" --project "$PROJECT" --format='value(name)')"
+          vm="spillway-smoke-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          echo "smoke-testing $image on $vm ($ZONE, $MACHINE)"
+          # shellcheck disable=SC2317,SC2329 # called by the trap
+          cleanup() { gcloud compute instances delete "$vm" --project "$PROJECT" --zone "$ZONE" --quiet >/dev/null 2>&1 || true; }
+          trap cleanup EXIT
+          gcloud compute instances create "$vm" --project "$PROJECT" --zone "$ZONE" \
+            --machine-type "$MACHINE" --image "$image" --image-project "$PROJECT" \
+            --subnet "$SUBNETWORK" --no-address --no-service-account --no-scopes \
+            --shielded-secure-boot --shielded-vtpm --shielded-integrity-monitoring \
+            --max-run-duration=1200s --instance-termination-action=DELETE \
+            --labels "spillway-smoke=true" \
+            --metadata "enable-oslogin=TRUE,block-project-ssh-keys=TRUE,runner-smoke-test=TRUE"
+          verdict="" out=""
+          for _ in $(seq 1 48); do
+            sleep 10
+            out="$(gcloud compute instances get-serial-port-output "$vm" --project "$PROJECT" --zone "$ZONE" 2>/dev/null | grep 'ci-runner:' || true)"
+            if grep -q 'ci-runner: smoke ok' <<<"$out"; then verdict=pass; break; fi
+            if grep -q 'ci-runner: smoke failed' <<<"$out"; then verdict=fail; break; fi
+            # An image template from before smoke-test mode (spillway_ref older than this workflow) ignores
+            # runner-smoke-test and powers off for want of a JIT config: it booted, but nothing more is known.
+            if grep -q 'ci-runner: powering off (no runner-jitconfig metadata)' <<<"$out"; then verdict=boot-only; break; fi
+            if grep -q 'ci-runner: powering off' <<<"$out"; then verdict=fail; break; fi
+          done
+          echo "$out"
+          case "$verdict" in
+            pass) echo "smoke test passed"; exit 0 ;;
+            boot-only) echo "::warning::$image booted, but its image template predates smoke-test mode, so actions/runner was not checked. Set spillway_ref to the tag you call this workflow at."; exit 0 ;;
+          esac
+          echo "::error::smoke test failed for $image (${verdict:-no verdict within 8 minutes}); deprecating it so $FAMILY resolves to the previous image"
+          gcloud compute images deprecate "$image" --project "$PROJECT" --state DEPRECATED
           exit 1
 
       - name: Prune old images (keep newest ${{ inputs.keep_images }})

@@ -25,6 +25,7 @@ monorepo's CI from September to November 2026; re-check prices and quotas for yo
 | `small_machine_types` / `small_runner_labels` | off / `self-hosted`, `Linux`, `gcp-small` | Small tier (below) |
 | `runner_regions` / `zones` | 4 US regions / 13 zones | Where VMs may land. Each region gets a subnet and Cloud NAT |
 | `enable_iap_ssh` | false | Allow SSH to runner VMs through IAP, for debugging |
+| `image_build_refs` | `["refs/heads/main"]` | Refs whose workflows may build the runner image. `[]` allows any ref |
 | `enable_flow_logs` / `flow_log_sampling` / `flow_log_aggregation_interval` | true / 0.1 / `INTERVAL_5_MIN` | VPC Flow Logs on the runner subnets (CIS 3.8). See [flow and DNS logs](#flow-and-dns-logs) |
 | `enable_dns_logging` | true | Cloud DNS query logging on the runner network (CIS 2.12) |
 

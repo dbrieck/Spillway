@@ -21,6 +21,20 @@ poweroff_vm() {
   exit 0
 }
 
+# Smoke test (build-image.yml boots each new image once with runner-smoke-test=TRUE): check that the
+# runner user can run actions/runner from a directory it owns, log the verdict, and power off. The
+# pause leaves the build workflow time to read the verdict from the serial console.
+if [ "$(md runner-smoke-test 2>/dev/null || true)" = "TRUE" ]; then
+  if out="$(cd "${RUNNER_DIR}" && sudo -u runner -H ./bin/Runner.Listener --version 2>&1)" &&
+    sudo -u runner test -w "${RUNNER_DIR}"; then
+    log "smoke ok (actions/runner $(tail -n1 <<<"${out}"))"
+  else
+    log "smoke failed: $(tr '\n' ' ' <<<"${out:-${RUNNER_DIR} not writable by runner}" | cut -c1-500)"
+  fi
+  sleep 120
+  poweroff_vm "smoke test"
+fi
+
 JIT="$(md runner-jitconfig)" || poweroff_vm "no runner-jitconfig metadata"
 IDLE="$(md runner-idle-timeout-seconds 2>/dev/null || echo 900)"
 case "${IDLE}" in '' | *[!0-9]*) IDLE=900 ;; esac

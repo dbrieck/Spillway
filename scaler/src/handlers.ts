@@ -317,7 +317,7 @@ export async function launchRunner(
 ): Promise<{ name: string; zone: string; machineType: string | undefined; provisioning: Provisioning }> {
   const { config } = deps;
   const { machineTypes } = tier;
-  const name = vmName(config.runnerNamePrefix, jobId, deps.random());
+  const name = vmName(config.runnerNamePrefix, jobId, deps.random(), deps.now());
   const jit = await deps.github.createJitConfig(repo, name, [...tier.labels]);
 
   const spec = (p: Provisioning) => (machineType: string | undefined): Omit<CreateVmSpec, "zone"> => ({
@@ -378,11 +378,12 @@ export async function handleJanitor(deps: Deps, baseUrl: string): Promise<Handle
   }
   const doomedNames = new Set(doomed.map((v) => v.name));
   const surviving = vms.filter((v) => !doomedNames.has(v.name));
+  const cleanup = { now, listedVmNames: new Set(vms.map((v) => v.name)) };
 
   for (const fullName of config.allowedRepos) {
     const repo = parseRepo(fullName);
     try {
-      for (const r of selectRunnersToDelete(await deps.github.listRunners(repo), surviving, config.runnerNamePrefix)) {
+      for (const r of selectRunnersToDelete(await deps.github.listRunners(repo), surviving, config.runnerNamePrefix, cleanup)) {
         await deps.github.deleteRunner(repo, r.id);
         summary.runnersDeleted++;
       }

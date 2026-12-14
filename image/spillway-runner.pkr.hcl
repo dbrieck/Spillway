@@ -63,6 +63,17 @@ variable "runner_version" {
   default     = "2.337.0"
 }
 
+variable "runner_sha256" {
+  type        = string
+  description = "SHA-256 of actions-runner-linux-x64-<runner_version>.tar.gz; base.sh refuses a download that doesn't match. Empty: unverified (a warning). build-image.yml always sets it."
+  default     = ""
+
+  validation {
+    condition     = can(regex("^([0-9a-f]{64})?$", var.runner_sha256))
+    error_message = "The runner_sha256 value must be empty or 64 lowercase hex digits."
+  }
+}
+
 variable "disk_size_gb" {
   type        = number
   description = "Image disk size. Runner VMs' boot disks (Terraform disk_size_gb) must be at least this big."
@@ -190,7 +201,7 @@ build {
 
   provisioner "shell" {
     execute_command  = "sudo -E env {{ .Vars }} bash '{{ .Path }}'"
-    environment_vars = ["RUNNER_VERSION=${var.runner_version}"]
+    environment_vars = ["RUNNER_VERSION=${var.runner_version}", "RUNNER_SHA256=${var.runner_sha256}"]
     script           = "${path.root}/base.sh"
   }
 

@@ -10,6 +10,8 @@ import {
   quotaRegion,
   isEligible,
   isRepoAllowed,
+  LAUNCH_GRACE_SECONDS,
+  registeredAt,
   selectRunnersToDelete,
   selectVmsToDelete,
   taskName,
@@ -119,6 +121,53 @@ describe("selectRunnersToDelete", () => {
     ];
     const vms = [vm({ name: "spillway-1-aaa" }), vm({ name: "spillway-3-ccc", status: "TERMINATED" })];
     expect(selectRunnersToDelete(runners, vms, "spillway-").map((x) => x.name)).toEqual(["spillway-2-bbb", "spillway-3-ccc"]);
+  });
+
+  describe("a launch still inserting its VM", () => {
+    const ago = (s: number) => new Date(NOW.getTime() - s * 1000);
+    const ctx = (listed: string[] = []) => ({ now: NOW, listedVmNames: new Set(listed) });
+
+    it("keeps a young registration whose VM the janitor has not seen yet", () => {
+      const young = vmName("spillway-", 7, "aaa", ago(30));
+      expect(selectRunnersToDelete([r(young)], [], "spillway-", ctx())).toEqual([]);
+    });
+
+    it("deletes it once the launch grace has passed (the launch died without cleaning up)", () => {
+      const old = vmName("spillway-", 7, "aaa", ago(LAUNCH_GRACE_SECONDS + 1));
+      expect(selectRunnersToDelete([r(old)], [], "spillway-", ctx()).map((x) => x.name)).toEqual([old]);
+    });
+
+    it("deletes a young registration whose VM was listed and is dead (idled out, not mid-launch)", () => {
+      const young = vmName("spillway-", 7, "aaa", ago(30));
+      const vms = [vm({ name: young, status: "TERMINATED" })];
+      expect(selectRunnersToDelete([r(young)], [], "spillway-", ctx([young])).map((x) => x.name)).toEqual([young]);
+      expect(selectRunnersToDelete([r(young)], vms, "spillway-", ctx([young])).map((x) => x.name)).toEqual([young]);
+    });
+
+    it("treats names without a registration time (earlier releases) as before", () => {
+      expect(selectRunnersToDelete([r("spillway-2-bbb")], [], "spillway-", ctx()).map((x) => x.name)).toEqual(["spillway-2-bbb"]);
+    });
+  });
+});
+
+describe("registeredAt", () => {
+  it("reads back the time vmName records", () => {
+    const name = vmName("spillway-", 123456789012, "abc123", NOW);
+    expect(name).toBe("spillway-123456789012-ttlx5c0-abc123");
+    expect(registeredAt(name, "spillway-")).toEqual(NOW);
+  });
+
+  it("is undefined for names without a time or from another pool", () => {
+    expect(registeredAt("spillway-123-abc123", "spillway-")).toBeUndefined();
+    expect(registeredAt("other-123-ttlx5c0-abc123", "spillway-")).toBeUndefined();
+  });
+
+  it("stays a valid GCE name under the longest prefix", () => {
+    const prefix = `a${"b".repeat(39)}`;
+    const name = vmName(prefix, 123456789012, "abc123", NOW);
+    expect(name.length).toBeLessThanOrEqual(63);
+    expect(name).toMatch(/^[a-z]([-a-z0-9]{0,61}[a-z0-9])?$/);
+    expect(registeredAt(name, prefix)).toEqual(NOW);
   });
 });
 
