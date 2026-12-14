@@ -6,8 +6,7 @@ Releases are tagged `vMAJOR.MINOR.PATCH`. Pin the commit SHA, not the tag ([upgr
 
 - Security: only `image_build_refs` (default `["refs/heads/main"]`) may impersonate the image builder
   through workload identity federation. Before, any ref of an allowed repository could, so a pushed
-  feature branch could publish the image every later runner boots. `[]` keeps the old behaviour. The
-  module also gains offline `terraform test` coverage (mocked provider) run in CI. See
+  feature branch could publish the image every later runner boots. `[]` keeps the old behaviour. See
   [upgrading](docs/upgrading.md#upgrading-to-v030-image-builds-from-the-default-branch-only).
 - Scaler: the janitor no longer deletes the runner registration of a launch that is still inserting
   its VM. The scaler registers the JIT runner before it creates the VM, and a launch that walks
@@ -24,6 +23,8 @@ Releases are tagged `vMAJOR.MINOR.PATCH`. Pin the commit SHA, not the tag ([upgr
   actions/runner, logs `ci-runner: smoke ok` or `smoke failed`, and powers off. On failure the workflow
   deprecates the new image, so the family resolves to the previous one, and fails. The image builder's
   role gains `compute.images.deprecate`.
+- CI: `terraform test` (mocked provider) and actionlint run in the infra workflow.
+- Docs: what a job on a runner can reach, in the README's security section.
 
 ## v0.2.2 (2026-11-23)
 

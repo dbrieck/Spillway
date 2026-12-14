@@ -59,6 +59,23 @@ The Packer build VM meets the same controls and logs in through OS Login over IA
 job and is deleted; the `runner` user has passwordless sudo, which is acceptable only because nothing
 outlives the job. Jobs that need GCP authenticate with their own workload identity, not the VM's.
 
+### What a job can reach
+
+A job is root on its VM in practice, so the model is that it can do anything the VM can:
+
+- **GCP:** the VM's `ci-runner-vm` token (write logs and metrics, nothing else). Nothing else in the
+  project is reachable with it, and the VM can't delete itself or touch other VMs.
+- **Network:** outbound to the internet through Cloud NAT, unrestricted. No inbound traffic, including
+  from other runner VMs (the only ingress rule is IAP SSH, off by default).
+- **GitHub:** the job's own `GITHUB_TOKEN` and its single-use JIT registration, which dies with the job.
+- **Later jobs:** nothing on the VM survives it. The one way to reach later jobs is the image every VM
+  boots, which is why only `image_build_refs` (the default branch) may build it, each actions/runner
+  download is checked against its release checksum, and each new image is smoke-tested before it stays.
+
+Fork pull requests are refused by comparing the run's head repository with the repository. Workflows
+triggered by `pull_request_target` or `workflow_run` run in the base repository's context and may pass
+that check, so don't check out a fork's code in those workflows on these runners.
+
 ## What's here
 
 | Path | What |
@@ -84,6 +101,7 @@ Start with [setup](docs/setup.md). After that:
 ```bash
 cd scaler && npm ci && npm test       # scaler unit tests
 terraform fmt -check -recursive        # module + examples
+(cd terraform && terraform init -backend=false && terraform test)   # module tests, mocked provider
 packer validate -var project_id=x -var subnetwork=x image
 ```
 
