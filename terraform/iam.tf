@@ -170,6 +170,8 @@ resource "google_iam_workload_identity_pool_provider" "github" {
     "google.subject"       = "assertion.sub"
     "attribute.repository" = "assertion.repository"
     "attribute.ref"        = "assertion.ref"
+    # One attribute for "this repository at this ref", since a principalSet matches a single attribute.
+    "attribute.repository_ref" = "assertion.repository + '@' + assertion.ref"
   }
   attribute_condition = "assertion.repository in [${join(", ", [for r in var.github_repositories : "'${r}'"])}]"
 
@@ -178,9 +180,21 @@ resource "google_iam_workload_identity_pool_provider" "github" {
   }
 }
 
+# Who may impersonate the image builder. Its images are what every runner VM boots, so a workflow that
+# can build one can put code on every later job. By default only image_build_refs (the default branch)
+# qualify: a pushed feature branch, or a pull request from the same repository (ref refs/pull/N/merge),
+# cannot. An empty image_build_refs allows any ref, as releases before v0.2.2 did.
+locals {
+  image_builder_principals = length(var.image_build_refs) == 0 ? {
+    for r in var.github_repositories : r => "attribute.repository/${r}"
+    } : {
+    for p in setproduct(var.github_repositories, var.image_build_refs) : "${p[0]}@${p[1]}" => "attribute.repository_ref/${p[0]}@${p[1]}"
+  }
+}
+
 resource "google_service_account_iam_member" "image_builder_wif" {
-  for_each           = toset(var.github_repositories)
+  for_each           = local.image_builder_principals
   service_account_id = google_service_account.image_builder.name
   role               = "roles/iam.workloadIdentityUser"
-  member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.repository/${each.value}"
+  member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/${each.value}"
 }

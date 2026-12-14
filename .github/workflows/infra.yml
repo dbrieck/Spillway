@@ -21,6 +21,9 @@ jobs:
       - name: validate module
         working-directory: terraform
         run: terraform init -backend=false -input=false && terraform validate
+      - name: test module (mocked provider, no credentials)
+        working-directory: terraform
+        run: terraform test
       - name: validate examples/basic
         working-directory: examples/basic
         run: terraform init -backend=false -input=false && terraform validate

@@ -85,7 +85,10 @@ jobs:
 ```
 
 The build takes 10–40 minutes depending on the toolchain. Only repositories in
-`github_repositories` can authenticate to build images.
+`github_repositories` can authenticate to build images, and only from `image_build_refs`
+(`refs/heads/main` by default): every runner boots the newest image, so a feature branch that could
+build one could put code on every later job. If your default branch isn't `main`, set
+`image_build_refs` to it.
 
 ## 7. Turn launches on
 
