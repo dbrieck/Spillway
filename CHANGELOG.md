@@ -4,6 +4,12 @@ Releases are tagged `vMAJOR.MINOR.PATCH`. Pin the commit SHA, not the tag ([upgr
 
 ## Unreleased
 
+- Scaler: the janitor no longer deletes the runner registration of a launch that is still inserting
+  its VM. The scaler registers the JIT runner before it creates the VM, and a launch that walks
+  stocked-out zones can take minutes; a janitor pass in between saw an offline runner with no VM and
+  removed it, so the VM booted with a dead JIT config, idled out, and the job waited out the 10-minute
+  boot grace for a relaunch. Runner and VM names now carry the registration time
+  (`<prefix><jobId>-t<base36 seconds>-<suffix>`), and a registration with no VM is kept for 16 minutes.
 - CIS GCP 1.5: the scaler and the image builder get custom roles (`spillwayScaler`,
   `spillwayImageBuilder`) instead of `compute.instanceAdmin.v1`, `compute.storageAdmin` and
   `compute.osAdminLogin`. Security Health Analytics reports ADMIN_SERVICE_ACCOUNT for any service

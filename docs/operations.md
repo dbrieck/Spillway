@@ -7,7 +7,8 @@ and the default `pool_name` of `spillway`; substitute your own.
 The names below are fixed by the Terraform module: the Cloud Run service `ci-scaler`, the Cloud Tasks
 queue `ci-reconcile`, the Cloud Scheduler job `ci-scaler-janitor` and the network `ci-runners`. Every VM
 the scaler launches carries the label `ci-runner=<pool_name>`, and every runner it registers is named
-`<runner_name_prefix><jobId>-<suffix>`.
+`<runner_name_prefix><jobId>-t<registered>-<suffix>`, where `<registered>` is the registration time in
+base-36 Unix seconds. Names from releases before v0.2.2 have no `t<registered>` part.
 
 ## Is it working?
 
@@ -82,7 +83,7 @@ Two things surprise people the first time:
 | A VM starts but never registers | Read its serial console (below). Look for a missing `runner-jitconfig` key, no route to github.com through Cloud NAT, or a JIT config that expired because the VM took very long to boot |
 | Restores time out only on Spillway runners | Cloud NAT port exhaustion. Look for `OUT_OF_RESOURCES` in the `ci-runners` NAT logs |
 | A job fails with tool errors only on Spillway runners | The image's toolchain drifted from what the workflow expects. See `examples/image-hooks/check-pins.sh` for a CI check that catches it |
-| Offline runners pile up under *Settings → Actions → Runners* | The janitor isn't running. Check the last run of `ci-scaler-janitor` and its `janitor` log lines |
+| Offline runners pile up under *Settings → Actions → Runners* | The janitor isn't running. Check the last run of `ci-scaler-janitor` and its `janitor` log lines. A registration whose launch never created a VM is kept for 16 minutes (the launch may still be walking zones), so one or two young offline runners are normal |
 | The scaler crashes with `Missing required env var` | A `gcloud run deploy` created a bare `ci-scaler` service. Delete it and run `terraform apply` |
 
 ## Debugging a runner VM
