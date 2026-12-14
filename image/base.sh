@@ -6,6 +6,9 @@
 set -euo pipefail
 
 RUNNER_VERSION="${RUNNER_VERSION:?RUNNER_VERSION must be set (actions/runner release, no leading v)}"
+# SHA-256 of actions-runner-linux-x64-<version>.tar.gz. build-image.yml resolves it from the release;
+# without it the download is only checked by TLS.
+RUNNER_SHA256="${RUNNER_SHA256:-}"
 RUNNER_DIR=/actions-runner
 TOOL_CACHE=/opt/hostedtoolcache
 
@@ -25,8 +28,18 @@ chmod 0440 /etc/sudoers.d/runner
 
 log "actions/runner ${RUNNER_VERSION}"
 mkdir -p "${RUNNER_DIR}" "${TOOL_CACHE}"
-curl -fsSL "https://github.com/actions/runner/releases/download/v${RUNNER_VERSION}/actions-runner-linux-x64-${RUNNER_VERSION}.tar.gz" \
-  | tar -xz -C "${RUNNER_DIR}"
+runner_tgz="$(mktemp --suffix=.tar.gz)"
+curl -fsSL -o "${runner_tgz}" \
+  "https://github.com/actions/runner/releases/download/v${RUNNER_VERSION}/actions-runner-linux-x64-${RUNNER_VERSION}.tar.gz"
+if [ -n "${RUNNER_SHA256}" ]; then
+  # Every job on every VM runs this binary as a root-capable user, so a swapped or truncated
+  # download must stop the build rather than ship.
+  echo "${RUNNER_SHA256}  ${runner_tgz}" | sha256sum -c -
+else
+  echo "WARNING: RUNNER_SHA256 not set; actions/runner ${RUNNER_VERSION} is not checksum-verified"
+fi
+tar -xzf "${runner_tgz}" -C "${RUNNER_DIR}"
+rm -f "${runner_tgz}"
 "${RUNNER_DIR}/bin/installdependencies.sh"
 
 # The runner loads .env into every job and .path as the job's PATH. Toolchain hooks append to .env

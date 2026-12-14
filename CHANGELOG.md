@@ -15,6 +15,10 @@ Releases are tagged `vMAJOR.MINOR.PATCH`. Pin the commit SHA, not the tag ([upgr
   removed it, so the VM booted with a dead JIT config, idled out, and the job waited out the 10-minute
   boot grace for a relaunch. Runner and VM names now carry the registration time
   (`<prefix><jobId>-t<base36 seconds>-<suffix>`), and a registration with no VM is kept for 16 minutes.
+- Image: `base.sh` checks the actions/runner tarball against its SHA-256 before installing it.
+  `build-image.yml` takes the checksum from the release (the asset's digest, or the `BEGIN SHA
+  linux-x64` marker in the release notes) and fails if it finds none; a manual `packer build` passes
+  `-var runner_sha256=...` or gets a warning.
 
 ## v0.2.2 (2026-11-23)
 

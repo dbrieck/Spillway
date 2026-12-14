@@ -129,14 +129,31 @@ jobs:
 
       - uses: hashicorp/setup-packer@ce93c3c08a6c2ff2275bf4b54ff0d9a75f6c9789 # v3.4.0
 
-      - name: Resolve actions/runner version
+      # The checksum comes from the release itself: the asset's digest, or failing that the
+      # <!-- BEGIN SHA linux-x64 --> marker actions/runner puts in every release body. base.sh refuses
+      # a download that doesn't match it.
+      - name: Resolve actions/runner version and checksum
         id: runner
         env:
           GH_TOKEN: ${{ github.token }}
           REQUESTED: ${{ inputs.runner_version }}
         run: |
           v="${REQUESTED:-$(gh api repos/actions/runner/releases/latest --jq .tag_name)}"
-          echo "version=${v#v}" >> "$GITHUB_OUTPUT"
+          v="${v#v}"
+          asset="actions-runner-linux-x64-${v}.tar.gz"
+          release="$(gh api "repos/actions/runner/releases/tags/v${v}")"
+          sha="$(jq -r --arg a "$asset" '.assets[] | select(.name == $a) | .digest // empty' <<<"$release")"
+          sha="${sha#sha256:}"
+          if [ -z "$sha" ]; then
+            sha="$(jq -r .body <<<"$release" | sed -n 's/.*<!-- BEGIN SHA linux-x64 -->\([0-9a-f]\{64\}\)<!-- END SHA linux-x64 -->.*/\1/p' | head -n1)"
+          fi
+          if ! [[ "$sha" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error::no SHA-256 for $asset in release v${v}"
+            exit 1
+          fi
+          echo "actions/runner ${v}: sha256 ${sha}"
+          echo "version=${v}" >> "$GITHUB_OUTPUT"
+          echo "sha256=${sha}" >> "$GITHUB_OUTPUT"
 
       - name: Prepare
         if: ${{ inputs.prepare_command != '' }}
@@ -159,6 +176,7 @@ jobs:
         env:
           SUBNETWORK: ${{ inputs.subnetwork }}
           RUNNER_VERSION: ${{ steps.runner.outputs.version }}
+          RUNNER_SHA256: ${{ steps.runner.outputs.sha256 }}
           POOL: ${{ inputs.pool_name }}
           TOOLCHAIN: ${{ inputs.toolchain_script }}
           WARM: ${{ inputs.warm_cache_script }}
@@ -185,6 +203,7 @@ jobs:
                 -var "image_family=$FAMILY" \
                 -var "pool_name=$POOL" \
                 -var "runner_version=$RUNNER_VERSION" \
+                -var "runner_sha256=$RUNNER_SHA256" \
                 -var "toolchain_script=$(abs "$TOOLCHAIN")" \
                 -var "warm_cache_script=$(abs "$WARM")" \
                 -var "upload_dir=$(abs "$UPLOAD")" \
