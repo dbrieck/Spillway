@@ -252,7 +252,7 @@ jobs:
           image="$(gcloud compute images describe-from-family "$FAMILY" --project "$PROJECT" --format='value(name)')"
           vm="spillway-smoke-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           echo "smoke-testing $image on $vm ($ZONE, $MACHINE)"
-          # shellcheck disable=SC2317 # called by the trap
+          # shellcheck disable=SC2317,SC2329 # called by the trap
           cleanup() { gcloud compute instances delete "$vm" --project "$PROJECT" --zone "$ZONE" --quiet >/dev/null 2>&1 || true; }
           trap cleanup EXIT
           gcloud compute instances create "$vm" --project "$PROJECT" --zone "$ZONE" \
