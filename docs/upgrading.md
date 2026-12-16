@@ -41,6 +41,30 @@ Bump all three pins in one pull request in your infrastructure repository, then:
 5. If the release changed anything under `image/`, run your image workflow once instead of waiting for
    the next scheduled build.
 
+## Separating image builders from pool repositories (`image_build_repositories`)
+
+Before `image_build_repositories`, `github_repositories` decided both which repositories' jobs run on
+the pool and which repositories may impersonate the image builder. Leaving the new variable unset
+keeps that: the plan shows no changes.
+
+To let fewer repositories build the image than run jobs, set it, for example to the repository that
+calls `build-image.yml`:
+
+```hcl
+  github_repositories      = ["acme/app", "acme/website"]
+  image_build_repositories = ["acme/app"]
+```
+
+The plan then destroys the `google_service_account_iam_member.image_builder_wif` bindings of the
+repositories you left out, and nothing else. The scaler's `ALLOWED_REPOS` and the workload identity
+provider's condition still list every pool repository, so their jobs keep landing on the runners and
+any identity you bound to them outside the module keeps working. A listed repository outside
+`github_repositories` adds it to the provider's condition (an in-place update) but not to the pool.
+
+Before you apply, check that no other repository calls `build-image.yml` for this pool: after the
+apply its run fails at `google-github-actions/auth` with a permission error on
+`iam.serviceAccounts.getAccessToken`.
+
 ## Upgrading to v0.3.0: image builds from the default branch only
 
 Before v0.3.0, a workflow on any ref of a repository in `github_repositories` could impersonate the

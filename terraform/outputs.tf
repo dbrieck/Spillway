@@ -14,7 +14,7 @@ output "instance_template" {
 }
 
 output "image_builder_service_account" {
-  description = "Service account the image build impersonates (build-image workflow input service_account)."
+  description = "Service account the image build impersonates (build-image workflow input service_account). Only image_build_repositories (default: github_repositories) may impersonate it."
   value       = google_service_account.image_builder.email
 }
 
@@ -34,6 +34,6 @@ output "scaler_service" {
 }
 
 output "workload_identity_pool_name" {
-  description = "Full name of the GitHub workload identity pool (projects/<number>/locations/global/workloadIdentityPools/github-ci). Use it to let other workflows in github_repositories impersonate service accounts you define outside the module."
+  description = "Full name of the GitHub workload identity pool (projects/<number>/locations/global/workloadIdentityPools/github-ci). Use it to let other workflows in github_repositories (or image_build_repositories) impersonate service accounts you define outside the module. Whatever you bind there is separate from the image builder, which only image_build_repositories may impersonate."
   value       = google_iam_workload_identity_pool.github.name
 }

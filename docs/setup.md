@@ -85,10 +85,16 @@ jobs:
 ```
 
 The build takes 10–40 minutes depending on the toolchain. Only repositories in
-`github_repositories` can authenticate to build images, and only from `image_build_refs`
-(`refs/heads/main` by default): every runner boots the newest image, so a feature branch that could
-build one could put code on every later job. If your default branch isn't `main`, set
-`image_build_refs` to it.
+`image_build_repositories` (by default the same list as `github_repositories`) can authenticate to
+build images, and only from `image_build_refs` (`refs/heads/main` by default): every runner boots the
+newest image, so a repository or branch that could build one could put code on every later job. If
+your default branch isn't `main`, set `image_build_refs` to it. If the pool runs jobs for repositories
+that shouldn't be able to do that, set `image_build_repositories` to the one that calls this workflow:
+
+```hcl
+  github_repositories      = ["acme/app", "acme/website", "acme/experiments"]
+  image_build_repositories = ["acme/app"]
+```
 
 ## 7. Turn launches on
 

@@ -35,6 +35,7 @@ module "spillway" {
   runner_image_available = var.runner_image_available
 
   # Everything else has a default; docs/tuning.md explains each knob. For example:
+  # image_build_repositories = ["acme/app"]   # only this repository may build the runner image
   # max_runners         = 6
   # small_machine_types = ["c3d-standard-4", "n2d-standard-4"]
   # standard_workflows  = ["Nightly*"]
