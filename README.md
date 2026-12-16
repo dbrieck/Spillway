@@ -69,8 +69,14 @@ A job is root on its VM in practice, so the model is that it can do anything the
   from other runner VMs (the only ingress rule is IAP SSH, off by default).
 - **GitHub:** the job's own `GITHUB_TOKEN` and its single-use JIT registration, which dies with the job.
 - **Later jobs:** nothing on the VM survives it. The one way to reach later jobs is the image every VM
-  boots, which is why only `image_build_refs` (the default branch) may build it, each actions/runner
-  download is checked against its release checksum, and each new image is smoke-tested before it stays.
+  boots, which is why only `image_build_repositories` (by default, `github_repositories`) may build
+  it, and only from `image_build_refs` (the default branch). Each actions/runner download is checked
+  against its release checksum, and each new image is smoke-tested before it stays.
+
+A repository that can build the image can put code on every later job of every repository on the
+pool. If the pool admits repositories you trust less than the one that owns it, set
+`image_build_repositories` to the owner alone: the others keep running jobs, but can no longer build
+the image.
 
 Fork pull requests are refused by comparing the run's head repository with the repository. Workflows
 triggered by `pull_request_target` or `workflow_run` run in the base repository's context and may pass

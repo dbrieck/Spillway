@@ -174,7 +174,11 @@ resource "google_iam_workload_identity_pool_provider" "github" {
     # One attribute for "this repository at this ref", since a principalSet matches a single attribute.
     "attribute.repository_ref" = "assertion.repository + '@' + assertion.ref"
   }
-  attribute_condition = "assertion.repository in [${join(", ", [for r in var.github_repositories : "'${r}'"])}]"
+  # Tokens from any repository that may use the pool or build the image. Pool repositories outside
+  # image_build_repositories still get tokens here (for identities you bind outside the module), just no
+  # image builder binding. When image_build_repositories is a subset of github_repositories, as it
+  # usually is, this list is github_repositories unchanged, so setting it doesn't touch the provider.
+  attribute_condition = "assertion.repository in [${join(", ", [for r in local.wif_repositories : "'${r}'"])}]"
 
   oidc {
     issuer_uri = "https://token.actions.githubusercontent.com"
@@ -182,14 +186,19 @@ resource "google_iam_workload_identity_pool_provider" "github" {
 }
 
 # Who may impersonate the image builder. Its images are what every runner VM boots, so a workflow that
-# can build one can put code on every later job. By default only image_build_refs (the default branch)
-# qualify: a pushed feature branch, or a pull request from the same repository (ref refs/pull/N/merge),
-# cannot. An empty image_build_refs allows any ref, as releases before v0.3.0 did.
+# can build one can put code on every later job of every repository on the pool. Only
+# image_build_repositories (default: github_repositories) qualify, and by default only from
+# image_build_refs (the default branch): a pushed feature branch, or a pull request from the same
+# repository (ref refs/pull/N/merge), cannot. An empty image_build_refs allows any ref, as releases
+# before v0.3.0 did. Pool admission (the scaler's ALLOWED_REPOS) stays on github_repositories.
 locals {
+  image_build_repositories = var.image_build_repositories == null ? var.github_repositories : var.image_build_repositories
+  wif_repositories         = distinct(concat(var.github_repositories, local.image_build_repositories))
+
   image_builder_principals = length(var.image_build_refs) == 0 ? {
-    for r in var.github_repositories : r => "attribute.repository/${r}"
+    for r in local.image_build_repositories : r => "attribute.repository/${r}"
     } : {
-    for p in setproduct(var.github_repositories, var.image_build_refs) : "${p[0]}@${p[1]}" => "attribute.repository_ref/${p[0]}@${p[1]}"
+    for p in setproduct(local.image_build_repositories, var.image_build_refs) : "${p[0]}@${p[1]}" => "attribute.repository_ref/${p[0]}@${p[1]}"
   }
 }
 

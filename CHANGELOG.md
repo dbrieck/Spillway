@@ -2,7 +2,17 @@
 
 Releases are tagged `vMAJOR.MINOR.PATCH`. Pin the commit SHA, not the tag ([upgrading](docs/upgrading.md)).
 
-## Unreleased
+## v0.3.0 (2026-12-16)
+
+Security: only the repositories and refs you choose may build the runner image.
+
+- Security: new variable `image_build_repositories` decides which repositories may impersonate the
+  image builder, apart from `github_repositories`, which decides whose jobs run on the pool. Before,
+  every pool repository could build the image every runner boots, so admitting a repository to the
+  pool trusted it with every other repository's jobs. Unset (`null`), it is `github_repositories`, as
+  before. The workload identity provider's condition is the union of both lists, so pool repositories
+  still get tokens for identities bound outside the module. See
+  [upgrading](docs/upgrading.md#separating-image-builders-from-pool-repositories-image_build_repositories).
 
 - Security: only `image_build_refs` (default `["refs/heads/main"]`) may impersonate the image builder
   through workload identity federation. Before, any ref of an allowed repository could, so a pushed
@@ -25,6 +35,11 @@ Releases are tagged `vMAJOR.MINOR.PATCH`. Pin the commit SHA, not the tag ([upgr
   role gains `compute.images.deprecate`.
 - CI: `terraform test` (mocked provider) and actionlint run in the infra workflow.
 - Docs: what a job on a runner can reach, in the README's security section.
+
+Upgrade notes: Terraform, scaler and image changes. Bump all three pins, read the plan
+([what it shows](docs/upgrading.md#what-the-v022-to-v030-plan-shows)), apply, deploy the scaler from
+the release, then run the image workflow once. Image builds now need the default branch: set
+`image_build_refs` first if yours isn't `main`.
 
 ## v0.2.2 (2026-11-23)
 

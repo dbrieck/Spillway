@@ -58,6 +58,46 @@ The same release adds `compute.images.deprecate` to the image builder's role, wh
 workflow's new smoke test uses to roll back an image that fails it. Apply before running the new
 workflow; until then a failed smoke test still fails the job but cannot deprecate the image.
 
+### What the v0.2.2 to v0.3.0 plan shows
+
+With `image_build_refs` at its default:
+
+- `google_iam_workload_identity_pool_provider.github`: updated in place (the `attribute.repository_ref`
+  mapping). Its `attribute_condition` doesn't change unless `image_build_repositories` names a
+  repository outside `github_repositories`.
+- `google_project_iam_custom_role.image_builder`: updated in place (`compute.images.deprecate`).
+- `google_service_account_iam_member.image_builder_wif`: every `["<repository>"]` binding destroyed, and
+  one `["<repository>@refs/heads/main"]` created for each repository in `image_build_repositories`
+  (default: `github_repositories`).
+
+Nothing else: no network, NAT, Cloud Run or pool name changes. The scaler (janitor fix) is rolled by
+deploying it from the release; Terraform ignores its image.
+
+### Separating image builders from pool repositories (`image_build_repositories`)
+
+Before v0.3.0, `github_repositories` also decided both which repositories' jobs run on
+the pool and which repositories may impersonate the image builder. Leaving the new variable unset
+keeps that.
+
+To let fewer repositories build the image than run jobs, set it, for example to the repository that
+calls `build-image.yml`:
+
+```hcl
+  github_repositories      = ["acme/app", "acme/website"]
+  image_build_repositories = ["acme/app"]
+```
+
+The image builder then gets bindings only for the repositories you listed (combined with
+`image_build_refs`, so `acme/app@refs/heads/main` above); the others lose theirs. The scaler's `ALLOWED_REPOS` and the workload identity
+provider's condition still list every pool repository, so their jobs keep landing on the runners and
+any identity you bound to them outside the module keeps working. A listed repository outside
+`github_repositories` adds it to the provider's condition (an in-place update) but not to the pool.
+
+Before you apply, check that no other repository calls `build-image.yml` for this pool: after the
+apply its run fails at `google-github-actions/auth` with a permission error on
+`iam.serviceAccounts.getAccessToken`.
+
+
 ## Upgrading to v0.2.2: custom roles
 
 v0.2.2 replaces the predefined admin roles of the scaler (`compute.instanceAdmin.v1`) and the image

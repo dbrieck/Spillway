@@ -38,7 +38,7 @@ variable "zones" {
 }
 
 variable "github_repositories" {
-  description = "Repositories (owner/name) whose jobs may run on these runners; also the only repositories allowed to build the runner image through workload identity federation."
+  description = "Repositories (owner/name) whose jobs may run on these runners. Unless image_build_repositories is set, also the repositories allowed to build the runner image through workload identity federation."
   type        = list(string)
 
   validation {
@@ -47,8 +47,19 @@ variable "github_repositories" {
   }
 }
 
+variable "image_build_repositories" {
+  description = "Repositories (owner/name) whose workflows may build the runner image (impersonate the image builder through workload identity federation). Every runner VM boots the newest image, so any repository listed here can put code on every later job of every repository in github_repositories. null (the default) means github_repositories. Set it when the pool admits repositories you would not trust with that, e.g. [\"acme/infra\"]. It may name repositories outside github_repositories; it never admits jobs to the pool."
+  type        = list(string)
+  default     = null
+
+  validation {
+    condition     = var.image_build_repositories == null ? true : length(var.image_build_repositories) > 0 && alltrue([for r in var.image_build_repositories : can(regex("^[^/]+/[^/]+$", r))])
+    error_message = "image_build_repositories must be null (meaning github_repositories) or list at least one repository as owner/name."
+  }
+}
+
 variable "image_build_refs" {
-  description = "Git refs whose workflows may build the runner image (impersonate the image builder through workload identity federation), e.g. [\"refs/heads/main\"]. Every runner VM boots the newest image, so a branch that can build one can run code in every later job. Empty allows any ref of github_repositories, including pushed feature branches, as releases before v0.3.0 did."
+  description = "Git refs whose workflows may build the runner image (impersonate the image builder through workload identity federation), e.g. [\"refs/heads/main\"]. Every runner VM boots the newest image, so a branch that can build one can run code in every later job. Empty allows any ref of image_build_repositories, including pushed feature branches, as releases before v0.3.0 did."
   type        = list(string)
   default     = ["refs/heads/main"]
 
