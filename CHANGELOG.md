@@ -2,7 +2,10 @@
 
 Releases are tagged `vMAJOR.MINOR.PATCH`. Pin the commit SHA, not the tag ([upgrading](docs/upgrading.md)).
 
-## Unreleased
+## v0.3.1 (2026-12-26)
+
+Image only. Terraform and the scaler are unchanged, so `terraform plan` shows no changes and the scaler
+needs no redeploy. Run your image workflow once after bumping the pins.
 
 - Image: Packer now waits 20 minutes, not the plugin default of 5, for the finished image to register
   (new Packer variable `state_timeout`). With a 60 GB disk full of toolchain and caches the image can
