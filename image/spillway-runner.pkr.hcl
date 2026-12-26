@@ -80,6 +80,12 @@ variable "disk_size_gb" {
   default     = 60
 }
 
+variable "state_timeout" {
+  type        = string
+  description = "How long Packer waits for the build VM to change state and for the finished image to register. The plugin default of 5m is too short once the disk holds a few tens of GB of toolchain and caches."
+  default     = "20m"
+}
+
 variable "toolchain_script" {
   type        = string
   description = "Root hook that installs your project's toolchain. Empty: base image only."
@@ -143,6 +149,7 @@ source "googlecompute" "runner" {
   machine_type            = var.machine_type
   disk_size               = var.disk_size_gb
   disk_type               = "pd-balanced"
+  state_timeout           = var.state_timeout
 
   image_name        = "${var.image_family}-${local.stamp}"
   image_family      = var.image_family

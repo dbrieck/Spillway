@@ -2,6 +2,14 @@
 
 Releases are tagged `vMAJOR.MINOR.PATCH`. Pin the commit SHA, not the tag ([upgrading](docs/upgrading.md)).
 
+## Unreleased
+
+- Image: Packer now waits 20 minutes, not the plugin default of 5, for the finished image to register
+  (new Packer variable `state_timeout`). With a 60 GB disk full of toolchain and caches the image can
+  take longer than 5 minutes to register. The build then failed with "time out while waiting for image
+  to register" although the image went READY in the family a little later, so the smoke test and the
+  prune of old images never ran and the build disk was left behind (`packer-*`, to delete by hand).
+
 ## v0.3.0 (2026-12-16)
 
 Security: only the repositories and refs you choose may build the runner image.
